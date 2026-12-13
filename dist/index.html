@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#151d1d">
+  <meta name="description" content="Гэсэр: Дорога к рассвету — пиксельное приключение по таинственной тайге. Первая глава: точные прыжки, зацепы за уступы и загадки тайги.">
+  <title>Гэсэр — Дорога к рассвету</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="gameShell" class="game-shell" aria-label="Гэсэр: Дорога к рассвету">
+    <canvas id="gameCanvas" width="960" height="540" tabindex="0" aria-label="Игровой мир. Движение: A и D. Прыжок: пробел. Удар: J. Лук: K. Рывок: Shift. Крюк: E. Действие: F. Отпустить уступ: S. Повторить участок: R. Дневник: H.">Для игры необходим браузер с поддержкой Canvas.</canvas>
+    <div class="screen-vignette" aria-hidden="true"></div>
+
+    <section id="titleScreen" class="title-screen">
+      <div class="title-panel">
+        <div class="chapter-kicker"><span class="tiny-sun" aria-hidden="true">✦</span><span>ПЕРВАЯ ГЛАВА</span><span class="kicker-line"></span></div>
+        <h1>ГЭСЭР</h1>
+        <p class="game-subtitle">ДОРОГА К РАССВЕТУ</p>
+        <div class="title-divider" aria-hidden="true"><span></span><i>◇</i><span></span></div>
+        <h2>Лес падающих деревьев</h2>
+        <p class="title-description">Три путника остались в тёмной тайге.<br>Верни их к огню.</p>
+        <div class="title-actions">
+          <button id="continueBtn" class="button button-primary" hidden>Продолжить путь</button>
+          <button id="startBtn" class="button button-primary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 9 6-9 6Z" fill="currentColor"/></svg><span>Начать путь</span></button>
+          <button id="controlsBtn" class="button button-quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h1m3 0h1m3 0h1m-9 4h10"/></svg>Как играть</button>
+        </div>
+        <button id="soundToggle" class="sound-setting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-5 4H3v6h3l5 4Z"/><path d="m16 9 5 6m0-6-5 6"/></svg><span>Звук выключен</span></button>
+      </div>
+      <div class="title-bottom"><span>По мотивам бурятского эпоса</span><span class="title-bottom-right">Пока горит последний огонь</span></div>
+    </section>
+
+    <div id="hud" class="hud" hidden>
+      <div class="hud-left">
+        <div id="hearts" class="hearts" aria-label="Здоровье">♥ ♥ ♥ ♥ ♥</div>
+        <div class="hud-metrics">
+          <span class="metric" title="Искры"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2c1 6-5 6-4 11 1-2 3-3 4-4 4 3 5 5 5 7a6 6 0 0 1-12 0c0-5 5-6 7-14Z" fill="currentColor"/></svg><span id="emberCount">0</span></span>
+          <span class="metric metric-people" title="Спасённые путники"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 6"/></svg><span id="rescueCount">0/3</span></span>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="journalBtn" class="icon-button" aria-label="Открыть дневник" title="Дневник · H"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15M6 8h3m-3 4h3m6-4h3m-3 4h3"/></svg></button>
+        <button id="pauseBtn" class="icon-button" aria-label="Пауза" title="Пауза · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+      </div>
+      <span id="challengeStatus" class="challenge-status" hidden role="timer"></span>
+      <span id="objective" class="visually-hidden">Найди трёх путников и открой дорогу через тайгу.</span>
+      <span id="traversalStatus" class="visually-hidden">Рывок готов</span>
+    </div>
+
+    <div id="zoneToast" class="zone-toast" hidden role="status"><h2 id="zoneTitle"></h2><p id="zoneSubtitle" hidden></p></div>
+    <div id="toast" class="toast" hidden role="status"></div>
+    <div id="bossHud" class="boss-hud" hidden aria-label="Здоровье Орголи"><span class="boss-name">Орголи</span><div class="boss-track"><div id="bossBar" class="boss-bar"></div></div></div>
+
+    <section id="dialogue" class="dialogue-screen" hidden role="dialog" aria-modal="true" aria-labelledby="speaker">
+      <div class="dialogue-box"><div class="dialogue-decoration" aria-hidden="true">✦</div><div class="dialogue-copy"><h2 id="speaker"></h2><p id="dialogueText"></p></div><button id="dialogueNext" class="button button-small">Дальше <kbd>F</kbd></button></div>
+    </section>
+
+    <section id="pauseScreen" class="modal-screen" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-panel pause-panel">
+        <span class="modal-emblem" aria-hidden="true">✧</span><h2 id="pauseTitle">Передышка</h2>
+        <div class="modal-actions">
+          <button id="resumeBtn" class="button button-primary">Продолжить</button>
+          <button id="restartBtn" class="button button-secondary">Повторить участок <kbd>R</kbd></button>
+        </div>
+        <div class="pause-shortcuts"><button id="pauseJournalBtn" class="button button-quiet">Дневник</button><button id="pauseControlsBtn" class="button button-quiet">Управление</button></div>
+        <div class="pause-settings"><div class="sound-control"><span>Звук</span><button id="muteBtn" class="icon-button" aria-label="Включить звук" title="Звук">♩</button></div><button id="touchToggle" class="button button-quiet" aria-pressed="false">Экранные кнопки</button></div>
+        <button id="menuBtn" class="button button-quiet menu-return">В главное меню</button>
+        <p class="modal-footnote"><kbd>Esc</kbd> вернуться к дороге</p>
+      </div>
+    </section>
+
+    <section id="deathScreen" class="modal-screen death-screen" hidden role="dialog" aria-modal="true" aria-labelledby="deathTitle">
+      <div class="modal-panel"><span class="modal-emblem" aria-hidden="true">◇</span><p class="eyebrow">ТАЙГА НЕ ПРОЩАЕТ СПЕШКИ</p><h2 id="deathTitle">Огонь погас</h2><p class="modal-description">Теперь ты знаешь этот участок.<br>Начни снова с ближайшей контрольной точки.</p><div class="modal-actions"><button id="retryBtn" class="button button-primary">Попробовать снова</button></div></div>
+    </section>
+
+    <section id="winScreen" class="modal-screen win-screen" hidden role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <div class="modal-panel win-panel"><span class="modal-emblem" aria-hidden="true">✦</span><p class="eyebrow">ПЕРВАЯ ГЛАВА ЗАВЕРШЕНА</p><h2 id="winTitle">Дорога открыта</h2><p class="modal-description">Орголи отступил. Люди могут идти дальше.<br>За горами ещё осталось немного света.</p><div id="winStats" class="win-stats"></div><div class="modal-actions"><button id="replayBtn" class="button button-primary">Пройти ещё раз</button><button id="winMenuBtn" class="button button-quiet">В главное меню</button></div><p class="ending-caption">А серый осёл снова смотрит на небо.</p></div>
+    </section>
+
+    <section id="journalScreen" class="modal-screen journal-screen" hidden role="dialog" aria-modal="true" aria-labelledby="journalTitle">
+      <div class="modal-panel journal-panel">
+        <button id="closeJournal" class="icon-button close-button" aria-label="Закрыть дневник"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        <p class="eyebrow">ЗАПИСИ ПРОВОДНИКА</p><h2 id="journalTitle">Дневник</h2>
+        <p id="journalObjective" class="journal-objective"></p>
+        <div id="journalEntries" class="journal-entries"></div>
+        <div class="journal-help"><button id="journalHintBtn" class="button button-secondary" hidden>Показать подсказку</button><div id="journalHint" class="journal-hint" hidden></div></div>
+        <p class="modal-footnote"><kbd>H</kbd> или <kbd>Esc</kbd> вернуться к дороге</p>
+      </div>
+    </section>
+
+    <section id="controlsScreen" class="modal-screen controls-screen" hidden role="dialog" aria-modal="true" aria-labelledby="controlsTitle">
+      <div class="modal-panel controls-panel"><button id="closeControls" class="icon-button close-button" aria-label="Закрыть управление"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><p class="eyebrow">ПРОВОДНИКУ НА ЗАМЕТКУ</p><h2 id="controlsTitle">Как играть</h2><div class="controls-grid">
+          <div><span>Движение</span><span><kbd>A</kbd><kbd>D</kbd><small>или стрелки</small></span></div>
+          <div><span>Прыжок / второй прыжок</span><span><kbd>Пробел</kbd><small>или W</small></span></div>
+          <div><span>Подняться с уступа</span><span><kbd>Пробел</kbd><small>зацеп автоматический</small></span></div>
+          <div><span>Отпустить уступ</span><span><kbd>S</kbd><kbd>↓</kbd></span></div>
+          <div><span>Удар клинком</span><span><kbd>J</kbd></span></div>
+          <div><span>Лук / выстрел в колокол</span><span><kbd>K</kbd></span></div>
+          <div><span>Рывок — один в воздухе</span><span><kbd>Shift</kbd><small>или L</small></span></div>
+          <div><span>Крюк к подсвеченному кольцу</span><span><kbd>E</kbd></span></div>
+          <div><span>Механизмы / помощь / чтение</span><span><kbd>F</kbd></span></div>
+          <div><span>Взять / отпустить груз</span><span><kbd>F</kbd><small>рядом с грузом</small></span></div>
+          <div><span>Дневник и подсказки</span><span><kbd>H</kbd></span></div>
+          <div><span>Повторить участок</span><span><kbd>R</kbd></span></div>
+          <div><span>Пауза</span><span><kbd>Esc</kbd></span></div>
+        </div>
+        <p class="controls-note">Золотой край — за него можно ухватиться при падении. Прыгни, чтобы подняться. Рывок возвращается на опоре или после зацепа.</p>
+        <p class="controls-note controls-note-secondary">Треснувшие доски не держат долго. Механизмы связаны: следи за тем, что меняется после действия. Знаки читаются по F, подсказки открываются в дневнике.</p>
+        <p class="mobile-note">Для широкого обзора на телефоне поверни экран горизонтально. Экранные кнопки можно включить в паузе.</p></div>
+    </section>
+
+    <div id="touchControls" class="touch-controls" aria-label="Экранное управление">
+      <div class="touch-movement"><button data-action="left" class="touch-button touch-direction" aria-label="Двигаться влево"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-8 7 8 7Z" fill="currentColor"/></svg></button><button data-action="right" class="touch-button touch-direction" aria-label="Двигаться вправо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 8 7-8 7Z" fill="currentColor"/></svg></button><button data-action="down" class="touch-button touch-drop" aria-label="Отпустить уступ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v14m-5-5 5 5 5-5M6 22h12"/></svg><span>Вниз</span></button></div>
+      <div class="touch-actions"><div class="touch-top-row"><button data-action="interact" class="touch-button touch-small" aria-label="Взаимодействовать с механизмом или путником"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H10l-6 4Z"/><path d="M8 8h8m-8 4h5"/></svg><span>Действие</span></button><button data-action="hook" class="touch-button touch-small" aria-label="Крюк"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v12a5 5 0 1 1-10 0v-3l3 3M11 3h6"/></svg><span>Крюк</span></button><button data-action="dash" class="touch-button touch-small" aria-label="Рывок"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3-5 10h5l-2 8 8-12h-6ZM2 9h4m-5 5h4"/></svg><span>Рывок</span></button></div><div class="touch-bottom-row"><button data-action="shoot" class="touch-button" aria-label="Стрелять из лука"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3c15 3 15 15 0 18l5-9-5-9Zm5 9H2m3-3-3 3 3 3"/></svg><span>Лук</span></button><button data-action="attack" class="touch-button" aria-label="Удар клинком"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 3-3m-4-4 8 8m-5-7L18 2l4 1-1 4-11 11M3 21l2-2"/></svg><span>Удар</span></button><button data-action="jump" class="touch-button touch-jump" aria-label="Прыжок"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6M5 21h14"/></svg><span>Прыжок</span></button></div></div>
+    </div>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
