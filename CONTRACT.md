@@ -14,6 +14,12 @@ The application is buildless ES modules: `dist/index.html`, `style.css`, `game.j
 
 `game.js` owns simulation and mutable runtime state. `world.js` exports `createWorld()` with fresh authored data. `renderer.js` draws without changing gameplay state. DOM menus and HUD are owned by `index.html`, `style.css` and the Game UI methods.
 
+## Campaign
+
+`Atlas` opens at startup and pauses the simulation. The atlas can preview every stage but its enter handler checks the frontier. Closing the map resumes the previous position. Travel to an unlocked stage calls `Game.start` with that stage's camp and preserves all permanent objectives and collectibles. Boss fights disable travel. New runs require confirmation when progress exists.
+
+`campaign.js` projects eight stages and their goals from the same save data used by the game. A level requires both goals. Previous areas remain accessible. The world enforces the route through Nara, the rescued master and seal, both beacon interactions, the permanent bridge latch and rescued keeper, the permanent grate latch and the original arena conditions.
+
 ## World and dynamic state
 
 `createWorld()` returns dimensions/spawn/exit, terrain, actors, collectibles, checkpoints, hooks, signs, zones and story data, plus `puzzles`, `switches`, `gates`, `hazards`, `bossPosts`, `crates`, `plates` and `puzzleNotes`. Entity IDs stay stable and unique; mechanism references must resolve.
@@ -33,9 +39,9 @@ Every `resetWorld()` reconstructs runtime collections. Crates gain `kind:'crate'
 | Weight and plate | The 44×44 crate can be pushed or grabbed with F and pulled. Player or crate contact presses the plate. A released, supported crate can maintain pressure after the player leaves. |
 | Grate stop | A far-side latch permanently latches the plate and keeps `gate-ash` open. Without pressure or a latch the gate closes, except while overlapping the player to avoid crushing them. |
 
-F releases an already held crate before considering another nearby interaction. Otherwise it selects the closest valid NPC, mechanism, sign or crate, with one exception: an accessible grounded crate takes priority over a nearest sign so that the sign cannot block grabbing. Jump, dash, grapple, damage and loss of valid ground contact release a held crate.
+F releases an already held crate before considering another nearby interaction. Otherwise it selects the closest valid NPC, mechanism, sign or crate, with priority over signs for nearby unlit beacons and grabbable crates. Jump, dash, grapple, damage and loss of valid ground contact release a held crate.
 
-Gates use `{x,y,w,h,requires,open}`. `requirementMet()` recognizes solved puzzles, active/latched switches, pressed/latched plates and `rescues:2`. The simulation adds the two-rescue arena gate. Vents use `{period,on,phase,warn}` with runtime `active/warning`; spikes remain active. `puzzleNotes` use `{id,title,fromX,toX,text,hint}` for contextual journal entries. Signs may reference a note ID.
+Gates use `{x,y,w,h,requires,open}`. `requirementMet()` recognizes solved puzzles, active/latched switches, pressed/latched plates and `rescues:2`. Story gates also check Nara, the two beacon flags, the secured crossing and the grate latch. The simulation adds the two-rescue arena gate. Vents use `{period,on,phase,warn}` with runtime `active/warning`; spikes remain active. `puzzleNotes` use `{id,title,fromX,toX,text,hint}` for contextual journal entries. Signs may reference a note ID.
 
 ## Boss contract
 
@@ -53,7 +59,7 @@ Visual states include linked symbols/target, bridge phases, bell, plate contact,
 
 ## UI contract
 
-Game modes are `title`, `playing`, `paused`, `dialogue`, `journal`, `dead` and `won`. Non-playing modes stop world simulation. Opening the journal captures its previous mode, closes its explicit hint and clears held input; H or close returns to that mode. Esc closes an open controls panel first, then the journal or pause as appropriate.
+Game modes are `map`, `title`, `playing`, `paused`, `dialogue`, `journal`, `dead` and `won`. Non-playing modes stop world simulation. Opening the journal captures its previous mode, closes its explicit hint and clears held input; H or close returns to that mode. Esc closes an open controls panel first, then the journal or pause as appropriate.
 
 | Area | Required IDs / behavior |
 | --- | --- |
@@ -73,9 +79,11 @@ Keyboard: A/D or arrows move, Space/W/Up jumps, S/Down releases a grip or drops 
 
 ## Persistence
 
-The storage key stays **`geser-dawn-save-v1`**. The writer emits **version 3**; the reader accepts versions 1, 2 and 3.
+The storage key stays **`geser-dawn-save-v1`**. The writer emits **version 4**. The reader accepts versions 1 through 4.
 
-Version 3 stores checkpoint, embers, rescued/collected/killed IDs, boss defeat, time, failures, solved/latched IDs, `puzzleStates`, `plateLatches` and crate positions. Load validates rune arrays and crate coordinates; solved seals restore target symbols. Temporary bridge timers, pressure and trap timers are not saved.
+Version 4 adds `trail` to the version 3 fields. The trail records the conversation with Nara, grounded milestones, the island and cliff beacons, the first trap, the ending and the furthest reachable camp. Legacy saves retain access to their known stages. The map counts the 30 collectible ember IDs separately from the combat bonus.
+
+The save stores checkpoint, embers, rescued/collected/killed IDs, boss defeat, time, failures, solved/latched IDs, `puzzleStates`, `plateLatches` and crate positions. Load validates rune arrays and crate coordinates; solved seals restore target symbols. Temporary bridge timers, pressure and trap timers are not saved.
 
 Checkpoint recovery resolves player/crate overlap locally: choose the nearest supported, unblocked side at the checkpoint height, or the crate top when needed. Preserve the crate position and all puzzle/latch state. Derived weight is recalculated after relocation.
 

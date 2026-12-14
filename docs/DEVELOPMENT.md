@@ -1,12 +1,12 @@
 # Гэсэр — Дорога к рассвету
 
-A buildless pixel-art browser platformer inspired by the Buryat epic. Chapter one, **Лес падающих деревьев**, combines precise traversal, linked puzzles and three lost travelers to rescue. Erdem, Nara, the storyline, mechanisms and artwork are original adaptation choices. The current revision adds a quiet HUD, optional journal and soft warm lighting.
+A buildless pixel-art browser platformer inspired by the Buryat epic. Chapter one, **Лес падающих деревьев**, combines precise traversal, linked puzzles and three lost travelers to rescue. Erdem, Nara, the storyline, mechanisms and artwork are original adaptation choices. The journey opens in map mode. The atlas and journal use the same objectives, with a quiet HUD and warm lighting during play.
 
 ## Run and progress
 
 Serve `dist/` over HTTP. No dependency installation or build is required.
 
-Browser progress uses `geser-dawn-save-v1` with **save format version 3**, accepting versions 1 and 2. It preserves partial rune states, completed mechanisms, crate positions and player progress. Older saves beyond newly introduced gates migrate to keep the route accessible.
+Browser progress uses `geser-dawn-save-v1` with **save format version 4**, accepting versions 1 through 3. It preserves partial rune states, completed mechanisms, crate positions and player progress. Older saves beyond newly introduced gates migrate to keep the route accessible.
 
 If a moved crate occupies the checkpoint, recovery selects a nearby supported position for the player while preserving the crate and solved mechanisms.
 
@@ -14,6 +14,8 @@ If a moved crate occupies the checkpoint, recovery selects a nearby supported po
 
 | Action | Keyboard |
 | --- | --- |
+| Open or close the map | M |
+| Choose a location | Arrow keys, number keys 1–8 or tap |
 | Move | A / D or Left / Right |
 | Variable-height jump; second jump | Space / W / Up; hold for height |
 | Catch an edge | Automatic while falling near a highlighted ledge |
@@ -41,7 +43,7 @@ Sharp 480×270 pixel geometry is composited with smooth light on a separate 960�
 
 ## Chapter and challenges
 
-The continuous 9,360-unit forest contains 42 terrain platforms, including six moving platforms and nine collapsing ledges. Twelve camp checkpoints keep retries local. Six ordinary enemies occupy stable ground or flying patrols. Three diary pages reward harder routes.
+The continuous 9,360-unit forest contains 42 terrain platforms, including six moving platforms and nine collapsing ledges. Thirteen camp checkpoints keep retries local. Six ordinary enemies occupy stable ground or flying patrols. Three diary pages reward harder routes.
 
 - **Fallen cedars and ravine:** narrow lips, moving ferries, collapsing boards and a hook-assisted rise require planning the landing as well as the jump. Grips restore the airborne dash.
 - **Linked cedar seal:** each dial advances its own symbol and its neighbor's symbol. Match the three-symbol pattern above the gate. Intermediate states persist, and further turns can reverse every action.
@@ -51,6 +53,12 @@ The continuous 9,360-unit forest contains 42 terrain platforms, including six mo
 - **Orgoli:** F arms a nearby trap for 4.8 seconds. Bait a charge into it, move clear and attack during the stun. Successful traps alternate between sides, and each stun permits at most six damage. At half health or less, faster charges and alternating feints require watching his final facing direction. Elevated perches collapse.
 
 Defeat Orgoli, rescue the third traveler and reach the pass. Falls and hazards cost one heart and return to the checkpoint; R retries with restored health. Camps save and heal. Saved puzzle states survive retries. Results record travelers, embers, play time and retries/falls.
+
+## Story progression
+
+Use the story gates in addition to the existing mechanism checks. Nara and the cliff edge open stage 2. The master and the seal open stage 3. Signal fires require an interaction on the island and later on the last cliff. At the bridge, the latch and second rescue are both required. At the grate, use the far latch. The tiger unlocks the pass on defeat. Only completing the last rescue and reaching the exit ends the chapter.
+
+Node 24 runs the test suite with `node --test tests/*.mjs`. No dependencies are required. The journey tests use selected gameplay positions. They cover progression, not continuous traversal of every platform.
 
 ## Source
 

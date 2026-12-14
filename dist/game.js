@@ -1,3 +1,5 @@
+import { Atlas } from './atlas.js';
+import { readTrail, progress, stages, lettersEnd } from './campaign.js';
 import { createWorld } from './world.js';
 import { Renderer } from './renderer.js';
 
@@ -20,7 +22,12 @@ class Sound {
 
 class Input {
   constructor(game){this.game=game;this.held=new Set();this.pressed=new Set();this.pointers=new Map();this.keyMap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',ArrowDown:'down',KeyS:'down',KeyJ:'attack',KeyK:'shoot',ShiftLeft:'dash',ShiftRight:'dash',KeyL:'dash',KeyE:'hook',KeyF:'interact'};
-    window.addEventListener('keydown',e=>{if(e.code==='KeyH'){e.preventDefault();if(!e.repeat)game.toggleJournal();return;}if(e.code==='KeyR'&&['playing','dead','paused'].includes(game.mode)){e.preventDefault();if(!e.repeat)game.retry();return;}if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();if(!e.repeat)game.pause();return;}if(e.code==='Enter'){if(game.mode==='title'&&e.target?.tagName==='BUTTON'&&e.target.getClientRects().length)return;if(['title','dialogue','dead'].includes(game.mode)){e.preventDefault();if(e.repeat)return;if(game.mode==='title')game.start(false);else if(game.mode==='dialogue')game.nextDialogue();else game.retry();}return;}if((e.code==='Space'||e.code==='KeyF')&&game.mode==='dialogue'){e.preventDefault();if(!e.repeat)game.nextDialogue();return;}const a=this.keyMap[e.code];if(a){e.preventDefault();if(!this.held.has(a))this.pressed.add(a);this.held.add(a);}});
+    window.addEventListener('keydown',e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey||$('newJourney')?.open)return;
+      if(game.mode==='map'){game.atlas.keys(e);return;}
+      if(!$('controlsScreen').hidden){if(e.code==='Escape')game.pause();return;}
+      if(e.code==='KeyM'){e.preventDefault();if(!e.repeat)game.atlas.open();return;}
+      if(e.code==='KeyH'){e.preventDefault();if(!e.repeat)game.toggleJournal();return;}if(e.code==='KeyR'&&['playing','dead','paused'].includes(game.mode)){e.preventDefault();if(!e.repeat)game.retry();return;}if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();if(!e.repeat)game.pause();return;}if(e.code==='Enter'){if(game.mode==='title'&&e.target?.tagName==='BUTTON'&&e.target.getClientRects().length)return;if(['title','dialogue','dead'].includes(game.mode)){e.preventDefault();if(e.repeat)return;if(game.mode==='title')game.atlas.open();else if(game.mode==='dialogue')game.nextDialogue();else game.retry();}return;}if((e.code==='Space'||e.code==='KeyF')&&game.mode==='dialogue'){e.preventDefault();if(!e.repeat)game.nextDialogue();return;}const a=this.keyMap[e.code];if(a){e.preventDefault();if(!this.held.has(a))this.pressed.add(a);this.held.add(a);}});
     window.addEventListener('keyup',e=>{const a=this.keyMap[e.code];if(a)this.held.delete(a);});
     for(const b of document.querySelectorAll('[data-action]')){b.addEventListener('pointerdown',e=>{e.preventDefault();const a=b.dataset.action;b.setPointerCapture?.(e.pointerId);this.pointers.set(e.pointerId,a);this.held.add(a);this.pressed.add(a);b.classList.add('is-pressed');if(game.mode==='dialogue'&&a==='interact')game.nextDialogue();});const release=e=>{const a=this.pointers.get(e.pointerId);this.pointers.delete(e.pointerId);if(a&&![...this.pointers.values()].includes(a))this.held.delete(a);b.classList.remove('is-pressed');};b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release);b.addEventListener('lostpointercapture',release);}
     $('gameCanvas').addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&game.mode==='playing')this.pressed.add('attack');});
@@ -38,9 +45,11 @@ export class Game {
     this.sound=new Sound(); this.saved=this.loadSave(); this.resetWorld(); this.player.x=660;
     this.renderer=new Renderer($('gameCanvas'),this.world); this.input=new Input(this);
     this.bindUI(); this.sound.sync(); this.updateContinue(); this.makeExtraUI(); this.updateHUD(); this.setMode('title');
+    this.atlas=new Atlas(this);this.atlas.open();
     let prev=performance.now(),acc=0;
     const frame=now=>{
       const rawDt=(now-prev)/1000,dt=Math.min(.25,rawDt); prev=now;
+      if(this.mode==='map'){acc=0;requestAnimationFrame(frame);return;}
       this.frameMs=(this.frameMs||16)*.95+rawDt*1000*.05; acc+=dt;
       while(acc>=STEP){this.update(STEP);acc-=STEP;}
       this.renderer.render(this,dt); requestAnimationFrame(frame);
@@ -50,6 +59,8 @@ export class Game {
   }
   resetWorld(){
     this.world=createWorld(); this.worldClock=0;
+    this.trail=readTrail(null);this.mission=progress(null,this.world);
+    this.blockedBy=null;
     this.world.platforms.forEach((q,i)=>Object.assign(q,{id:q.id||`platform-${i}`,homeX:q.x,homeY:q.y,dx:0,dy:0,enabled:!q.enabledBy,crumbleTimer:0,brokenTimer:0}));
     this.enemies=this.world.enemies.map(e=>({...e,alive:true,maxHp:e.hp||2,hp:e.hp||2,vx:0,vy:0,facing:-1,timer:0,hitTimer:0,homeY:e.y,homeX:e.x,onGround:false,phase:'idle'}));
     this.collectibles=this.world.collectibles.map(c=>({...c,collected:false}));
@@ -73,9 +84,12 @@ export class Game {
   }
   bindUI(){
     const on=(id,fn)=>$(id)?.addEventListener('click',fn);
-    on('startBtn',()=>this.start(false));on('continueBtn',()=>this.start(true));on('pauseBtn',()=>this.pause());
+    for(const id of ['menuMapBtn','mapBtn','pauseMapBtn','winMapBtn','deadMapBtn'])on(id,()=>this.atlas.open());
+    const reset=()=>{const dialog=$('newJourney');dialog.returnValue='';dialog.showModal();};
+    $('newJourney').addEventListener('close',()=>{if($('newJourney').returnValue==='reset')this.start(false);});
+    on('startBtn',reset);on('continueBtn',()=>this.start(true));on('pauseBtn',()=>this.pause());
     on('resumeBtn',()=>this.pause());on('restartBtn',()=>this.retry());on('menuBtn',()=>this.goMenu());
-    on('retryBtn',()=>this.retry());on('replayBtn',()=>this.start(false));on('winMenuBtn',()=>this.goMenu());
+    on('retryBtn',()=>this.retry());on('replayBtn',reset);on('winMenuBtn',()=>this.goMenu());
     on('dialogueNext',()=>this.nextDialogue());for(const id of ['soundToggle','muteBtn'])on(id,()=>this.sound.toggle());
     on('controlsBtn',()=>show('controlsScreen'));on('pauseControlsBtn',()=>show('controlsScreen'));on('closeControls',()=>show('controlsScreen',false));
     for(const id of ['journalBtn','pauseJournalBtn'])on(id,()=>this.openJournal());
@@ -88,19 +102,32 @@ export class Game {
   }
   setMode(mode){
     this.mode=mode;
+    show('mapScreen',mode==='map');
+    if(mode==='map'||mode==='title')$('mapBtn')?.classList.remove('map-unlocked');
+    const shell=$('gameShell');if(shell)shell.inert=mode==='map';
     for(const [id,m]of Object.entries({titleScreen:'title',pauseScreen:'paused',deathScreen:'dead',winScreen:'won',dialogue:'dialogue',journalScreen:'journal'}))show(id,mode===m);
     show('hud',mode==='playing'||mode==='paused');show('bossHud',this.boss.active&&!this.boss.defeated&&mode!=='title');show('touchControls',mode==='playing');
     if(mode!=='playing'){show('interactionPrompt',false);show('toast',false);show('zoneToast',false);}
     if(typeof document!=='undefined')document.body.dataset.gameMode=mode;
     this.input?.clear();this.syncDiagnostics();
   }
-  start(continuing){
+  start(continuing,camp=null){
     this.resetWorld();this.renderer.world=this.world;this.playTime=0;this.shake=0;this.flash=0;
-    if(continuing&&this.saved)this.applySave(this.saved);
+    if(continuing&&this.saved){
+      const original=this.saved;
+      this.applySave(original);
+      // Migrate old saves in their original location before moving to a camp.
+      if(camp && this.checkpoints.some(q=>q.id===camp)){
+        const target=this.snapshot();target.checkpoint=camp;
+        this.resetWorld();this.renderer.world=this.world;this.applySave(target);
+      }
+    }
     else{this.saved=null;try{localStorage.removeItem(SAVE_KEY);}catch{}}
     this.camera.x=clamp(this.player.x-W*.35,0,this.world.width-W);this.camera.y=0;this.lastZone=-1;
     this.setMode('playing');show('controlsScreen',false);this.sound.init();this.updateHUD(true);
-    // The title and optional journal carry context; a new run starts immediately.
+    this.player.invuln=1.1;
+    this.saveProgress();
+    this.toast(this.objective(),2,true);
   }
 
   goMenu(){this.saveProgress();this.setMode('title');this.player.x=660;this.player.y=417;this.camera.x=0;this.camera.y=0;this.updateContinue();}
@@ -110,7 +137,7 @@ export class Game {
     if(this.mode==='playing'){this.setMode('paused');this.saveProgress();}
     else if(this.mode==='paused')this.setMode('playing');
   }
-  toggleJournal(){if(this.mode==='journal')this.closeJournal();else if(['playing','paused','title'].includes(this.mode))this.openJournal();}
+  toggleJournal(){if(this.mode==='journal')this.closeJournal();else if(['playing','paused'].includes(this.mode))this.openJournal();}
   openJournal(noteId=null,excerpt=null){
     if(!['playing','paused','title','journal'].includes(this.mode))return;
     if(this.mode!=='journal')this.journalReturn=this.mode;
@@ -129,19 +156,33 @@ export class Game {
     else body+='<article><p>Найди трёх потерявшихся путников и открой дорогу через владения Орголи. Знаки, отметины и механизмы в лесу помогут понять путь.</p></article>';
     const pages=this.collectibles.filter(q=>q.type==='page'&&q.collected);
     if(pages.length)body+='<h3>Записки Нары</h3>'+pages.map(q=>`<article><h4>${esc(q.title||'Запись')}</h4><p>${esc(q.text||'')}</p></article>`).join('');
+    if(pages.length===3)body+='<article><h4>На обороте</h4><p>'+esc(lettersEnd)+'</p></article>';
     if($('journalEntries'))$('journalEntries').innerHTML=body;
     show('journalHintBtn',!!note?.hint);show('journalHint',!!note?.hint&&this.journalHintOpen);
     if($('journalHint'))$('journalHint').textContent=note?.hint||'';
     if($('journalHintBtn')){$('journalHintBtn').textContent=this.journalHintOpen?'Скрыть подсказку':'Показать подсказку';$('journalHintBtn').setAttribute('aria-expanded',String(this.journalHintOpen));}
   }
-  loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));return s&&[1,2,3].includes(s.version)&&Number.isFinite(s.embers)?s:null;}catch{return null;}}
-  updateContinue(){show('continueBtn',!!this.saved);}
+  loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));return s&&[1,2,3,4].includes(s.version)&&Number.isFinite(s.embers)?s:null;}catch{return null;}}
+  updateContinue(){show('continueBtn',!!this.saved);show('startBtn',!!this.saved);}
+  snapshot(){
+    return {version:4,trail:{...this.trail},checkpoint:this.checkpoint.id,embers:this.embers,rescued:this.npcs.filter(n=>n.rescued).map(n=>n.id),collected:this.collectibles.filter(c=>c.collected).map(c=>c.id),killed:[...this.killed],bossDefeated:this.boss.defeated,playTime:this.playTime,failures:this.failures,puzzles:this.puzzles.filter(q=>q.solved).map(q=>q.id),latches:this.switches.filter(q=>q.latched).map(q=>q.id),puzzleStates:Object.fromEntries(this.puzzles.map(q=>[q.id,q.states])),plateLatches:this.plates.filter(q=>q.latched).map(q=>q.id),crates:this.crates.map(q=>({id:q.id,x:q.x,y:q.y}))};
+  }
   saveProgress(){
-    if(this.mode==='title'||!this.checkpoint)return;
-    const s={version:3,checkpoint:this.checkpoint.id,embers:this.embers,rescued:this.npcs.filter(n=>n.rescued).map(n=>n.id),collected:this.collectibles.filter(c=>c.collected).map(c=>c.id),killed:[...this.killed],bossDefeated:this.boss.defeated,playTime:this.playTime,failures:this.failures,puzzles:this.puzzles.filter(q=>q.solved).map(q=>q.id),latches:this.switches.filter(q=>q.latched).map(q=>q.id),puzzleStates:Object.fromEntries(this.puzzles.map(q=>[q.id,q.states])),plateLatches:this.plates.filter(q=>q.latched).map(q=>q.id),crates:this.crates.map(q=>({id:q.id,x:q.x,y:q.y}))};
-    this.saved=s;try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch{}this.updateContinue();
+    if(this.mode==='title'||this.mode==='map'||!this.checkpoint)return;
+    const previous=this.mission.frontier;
+    const s=this.snapshot();this.mission=progress(s,this.world);
+    s.trail.known=this.trail.known=this.mission.frontier;
+    this.saved=s;
+    try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch{}
+    this.updateContinue();
+    if(this.mission.frontier>previous){
+      if($('mapBtn'))$('mapBtn').classList.add('map-unlocked');
+      this.toast('Открыто · '+stages[this.mission.frontier].name,2,true);
+      this.burst(this.player.x+12,this.player.y+20,20,'#ffcb71',85);
+    }
   }
   applySave(s){
+    this.trail=readTrail(s);
     const cp=this.checkpoints.find(c=>c.id===s.checkpoint);if(cp){this.checkpoint={...cp,x:cp.x-12,y:cp.y-43};cp.active=true;}
     this.player.x=this.checkpoint.x;this.player.y=this.checkpoint.y;this.embers=s.embers||0;
     for(const n of this.npcs)n.rescued=(s.rescued||[]).includes(n.id);this.rescued=this.npcs.filter(n=>n.rescued).length;
@@ -159,6 +200,7 @@ export class Game {
     if(s.bossDefeated){this.boss.hp=0;this.boss.defeated=true;this.boss.active=false;}
     this.playTime=s.playTime||0;this.failures=s.failures||0;this.updateWorld(0);
     if(this.resolveCrateSpawnOverlap())this.updateWorld(0);
+    this.mission=progress(this.snapshot(),this.world);
   }
   resolveCrateSpawnOverlap(){
     const p=this.player,blocking=this.crates.filter(q=>overlap(p,q));if(!blocking.length)return false;
@@ -191,11 +233,15 @@ export class Game {
   }
   zoneToast(z){this.zoneName=z.title;show('zoneToast',false);}
   objective(){
+    if(this.trail.finished)return this.pages===3?'Открой последнюю запись Нары':'Найди все записки Нары · '+this.pages+'/3';
     if(this.boss.defeated)return this.rescued<3?`Спаси оставшихся путников: ${this.rescued}/3`:'Все спасены. Доберись до перевала';
     if(this.boss.active)return this.boss.phase==='stunned'?'Ловушка сработала! Атакуй Орголи':this.bossPosts.some(q=>q.armedTimer>0)?'Заманивай тигра к горящей ловушке':'F у ловушки · взведи и заманивай';
-    const seal=this.puzzles.find(q=>!q.solved);if(seal&&this.player.x>1800&&this.player.x<2500)return 'Восстанови рисунок кедровой печати';
-    if(this.player.x>6500&&this.rescued<2)return 'Сначала найди двух путников до логова';
-    if(this.player.x>6500)return 'Впереди Орголи. Осмотри ловушки';
+    const stage=this.mission?.levels[this.mission.first];
+    if(stage){
+      const goal=stage.goals.find(q=>!q.done);
+      if(goal?.key==='weight' && this.plates[0].weight==='crate')return stage.goals[1].text;
+      return goal?.text||stage.name;
+    }
     return `Найди пропавших путников · ${this.rescued}/3`;
   }
   challengeLabel(){
@@ -225,6 +271,10 @@ export class Game {
   platformActive(q){return q.enabled!==false&&!(q.brokenTimer>0)&&!q.open;}
   collisionPlatforms(){return this.world.platforms.concat(this.gates.filter(g=>!g.open),this.crates||[]);}
   requirementMet(id){
+    if(id==='island'||id==='cliff'||id==='nara')return this.trail[id];
+    if(id==='sun-seal' && this.trail.known<2 && !this.npcs.some(n=>n.id==='captive-bridgewright'&&n.rescued))return false;
+    if(id==='crossing')return this.trail.known>=4||(this.switches.some(s=>s.id==='bridge-lever'&&s.latched)&&this.npcs.some(n=>n.id==='captive-keeper'&&n.rescued));
+    if(id==='grate-latched')return this.trail.known>=5||this.plates.some(p=>p.latched);
     if(id==='rescues:2')return this.rescued>=2||this.boss.defeated;
     return this.puzzles.some(q=>q.id===id&&q.solved)||this.switches.some(q=>q.id===id&&(q.latched||q.timer>0))||this.plates.some(q=>q.id===id&&(q.pressed||q.latched));
   }
@@ -300,7 +350,7 @@ export class Game {
     this.updateHazards();if(this.mode!=='playing')return;
     this.updateEnemies(dt);if(this.mode!=='playing'){this.updateHUD(true);return;}
     this.updateBoss(dt);if(this.mode!=='playing'){this.updateHUD(true);return;}
-    this.updateArrows(dt);this.updateObjects(dt);this.updateCamera(dt);
+    this.updateArrows(dt);this.updateTrail();this.updateObjects(dt);this.updateCamera(dt);
     this.hudTimer-=dt;if(this.hudTimer<=0){this.updateHUD();this.syncDiagnostics();this.hudTimer=.1;}
     this.input.pressed.clear();
   }
@@ -434,7 +484,7 @@ export class Game {
     const hit=Math.min(damage,6-b.stunDamage);if(hit<=0)return;b.hp=Math.max(0,b.hp-hit);b.stunDamage+=hit;b.hitTimer=.22;this.shake=4;
     this.burst(b.x+b.w/2,b.y+50,15,'#f1b873',140);this.sound.play('hit');
     if(b.stunDamage>=6){b.phase='recover';b.timer=.65;this.toast('Тигр вырвался. Готовь ловушку на другой стороне.',2.5);}
-    if(b.hp<=0){b.defeated=true;b.active=false;b.phase='defeated';this.shake=13;this.flash=.35;this.embers+=10;this.burst(b.x+b.w/2,b.y+60,65,'#dc9e63',250);this.player.hp=5;this.sound.play('win');this.saveProgress();this.toast('Орголи отступил',1.8,true);this.zoneToast({title:'ТАЙГА СНОВА ДЫШИТ',subtitle:'Путь к перевалу открыт'});}
+    if(b.hp<=0){b.defeated=true;b.active=false;b.phase='defeated';this.shake=13;this.flash=.35;this.embers+=10;this.burst(b.x+b.w/2,b.y+60,65,'#dc9e63',250);this.player.hp=5;this.sound.play('win');this.saveProgress();this.zoneToast({title:'ТАЙГА СНОВА ДЫШИТ',subtitle:'Путь к перевалу открыт'});}
   }
   updateBoss(dt){
     const b=this.boss,p=this.player;if(b.defeated)return;b.hitTimer=Math.max(0,b.hitTimer-dt);
@@ -446,7 +496,7 @@ export class Game {
     else if(b.phase==='charge'){
       const previous=b.x;b.x+=b.vx*dt;
       const post=this.bossPosts.find(s=>!s.spent&&s.armedTimer>0&&s.side===b.facing&&(b.facing<0?previous>=s.x-16&&b.x<=s.x+16:previous+b.w<=s.x+16&&b.x+b.w>=s.x-16));
-      if(post){b.vx=0;b.phase='stunned';b.timer=2.8;b.stunDamage=0;b.lastPostId=post.id;for(const s of this.bossPosts){s.spent=s.id===post.id;s.armedTimer=0;}this.shake=10;this.burst(post.x,post.y-30,30,'#f5c46f',180);this.toast('Ловушка удерживает тигра! Атакуй.',2.4);}
+      if(post){if(!this.trail.snared){this.trail.snared=true;this.saveProgress();}b.vx=0;b.phase='stunned';b.timer=2.8;b.stunDamage=0;b.lastPostId=post.id;for(const s of this.bossPosts){s.spent=s.id===post.id;s.armedTimer=0;}this.shake=10;this.burst(post.x,post.y-30,30,'#f5c46f',180);this.toast('Ловушка удерживает тигра! Атакуй.',2.4);}
       else if(b.x<=b.arenaL+15||b.x+b.w>=b.arenaR-15||b.timer<=0){b.x=clamp(b.x,b.arenaL+15,b.arenaR-b.w-15);b.vx=0;b.phase='recover';b.timer=.55;this.shake=7;this.burst(b.x+(b.facing>0?b.w:0),b.y+b.h,18,'#bfaa7e',170);}
     }
     else if(b.phase==='stunned'){if(b.timer<=0){b.phase='recover';b.timer=.6;}}
@@ -469,6 +519,14 @@ export class Game {
     this.arrows=this.arrows.filter(a=>a.life>0);
   }
   activateSwitch(s){
+    if(s.kind==='beacon'){
+      if(this.trail[s.flag])return;
+      this.trail[s.flag]=true;
+      this.sound.play('checkpoint');this.burst(s.x,s.y-47,18,'#ffb547',87);
+      this.updateWorld(0);this.saveProgress();
+      this.toast(s.flag==='island'?'Первый огонь горит. Путь к мосту открыт.':'Караван видит оба огня. След ведёт к логову.',2,true);
+      return;
+    }
     if(s.kind==='rune'){
       const q=this.puzzles.find(q=>q.id===s.puzzle);if(!q||q.solved)return;
       if(q.kind==='coupled'){
@@ -478,7 +536,7 @@ export class Game {
       }else{
         if(s.symbol===q.sequence[q.progress])q.progress++;else q.progress=0;q.solved=q.progress===q.sequence.length;
       }
-      if(q.solved){this.updateWorld(0);this.sound.play('checkpoint');this.toast('Кедровая печать открыта',1.6,true);}
+      if(q.solved){this.updateWorld(0);this.sound.play('checkpoint');this.toast(this.requirementMet('sun-seal')?'Кедровая печать открыта':'Печать зажглась. Освободи мастера над камнями.',1.8,true);}
       this.saveProgress();
     }else if(s.kind==='lever'){
       if(s.latched)return;s.timer=s.duration||9;s.mode=0;s.activePulse=.6;
@@ -503,27 +561,47 @@ export class Game {
     if(n.kind==='bossPost')return n.spent?'Нужна противоположная ловушка':'Взвести ловушку';
     return n.rescue&&!n.rescued?'Спасти путника':n.name;
   }
+  updateTrail(){
+    const x=this.player.x+12,t=this.trail;
+    let changed=false;
+    const mark=k=>{if(!t[k]){t[k]=true;changed=true;}};
+    if(this.player.onGround){
+      if(x>=902)mark('edge');
+      if(x>=3910 && t.island)mark('gorge');
+      if(x>=7085 && t.cliff)mark('summit');
+    }
+    if(changed)this.saveProgress();
+    const barrier=this.gates.find(g=>!g.open && (g.story||g.requires==='sun-seal'||g.requires==='rescues:2') && Math.abs(x-g.x)<54);
+    if(barrier && barrier.id!==this.blockedBy){
+      this.toast(this.objective(),2,true);
+    }
+    this.blockedBy=barrier?.id;
+  }
   updateObjects(dt){
     const p=this.player,feet={x:p.x+12,y:p.y+43},center={x:p.x+12,y:p.y+23};
     for(const c of this.collectibles){if(c.collected||dist(center,c)>29)continue;c.collected=true;this.sound.play('collect');this.burst(c.x,c.y,10,c.type==='heart'?'#e78b79':'#f4cc80',95);
-      if(c.type==='heart')p.hp=Math.min(5,p.hp+1);else if(c.type==='page'){this.pages++;this.toast('Новая запись в дневнике',1.5,true);this.saveProgress();}else this.embers++;
+      if(c.type==='heart')p.hp=Math.min(5,p.hp+1);else if(c.type==='page'){this.pages++;this.toast(this.pages===3?'Записки Нары · открыт эпилог':'Записки Нары · '+this.pages+'/3',1.8,true);this.saveProgress();}else{this.embers++;this.saveProgress();}
     }
     for(const cp of this.checkpoints)if(dist(feet,cp)<43&&p.onGround&&this.checkpoint.id!==cp.id){
       for(const c of this.checkpoints)c.active=false;cp.active=true;this.checkpoint={...cp,x:cp.x-12,y:cp.y-43};p.hp=5;this.saveProgress();this.sound.play('checkpoint');this.toast(`${cp.name} · путь сохранён`,3);this.burst(cp.x,cp.y-15,18,'#eac583',100);
     }
     const resting=this.checkpoints.find(cp=>dist(feet,cp)<43);
     if(resting&&p.hp<p.maxHp&&p.onGround&&Math.abs(p.vx)<20&&!this.boss.active){this.restTimer+=dt;if(this.restTimer>1){p.hp=p.maxHp;this.restTimer=0;this.sound.play('checkpoint');this.toast('Силы восстановлены',2);}}else this.restTimer=0;
-    const available=[...this.npcs,...this.switches.filter(s=>s.kind!=='bell'),...(!this.boss.defeated?this.bossPosts:[]),...this.world.signs.map(s=>({...s,kind:'sign'})),...this.crates.map(c=>({id:c.id,x:c.x+c.w/2,y:c.y+c.h,kind:'crate'}))];
+    const available=[...this.npcs,...this.switches.filter(s=>s.kind!=='bell'&&!(s.kind==='beacon'&&this.trail[s.flag])),...(!this.boss.defeated?this.bossPosts:[]),...this.world.signs.map(s=>({...s,kind:'sign'})),...this.crates.map(c=>({id:c.id,x:c.x+c.w/2,y:c.y+c.h,kind:'crate'}))];
     const candidates=available.filter(n=>dist(feet,n)<(n.kind==='crate'?49:68)&&Math.abs(feet.y-n.y)<(n.kind==='crate'?16:52)).sort((a,b)=>dist(feet,a)-dist(feet,b));
     const nearest=candidates[0]||null,nearbyCrate=p.onGround?candidates.find(n=>n.kind==='crate'):null;
-    this.interaction=(this.grabbedCrateId?available.find(n=>n.kind==='crate'&&n.id===this.grabbedCrateId):null)||(nearest?.kind==='sign'&&nearbyCrate?nearbyCrate:nearest);
+    const nearbyBeacon=nearest?.kind==='sign'&&candidates.find(n=>n.kind==='beacon');
+    this.interaction=(this.grabbedCrateId?available.find(n=>n.kind==='crate'&&n.id===this.grabbedCrateId):null)||nearbyBeacon||(nearest?.kind==='sign'&&nearbyCrate?nearbyCrate:nearest);
     if(this.interaction){
       if($('interactionPrompt')){$('interactionPrompt').textContent='F';$('interactionPrompt').setAttribute('aria-label',this.interactionLabel(this.interaction));show('interactionPrompt',Math.abs(p.vx)<35&&p.onGround);}
       if(this.input.take('interact')){
         const n=this.interaction;
         if(n.kind==='sign')this.openJournal(n.note||null,{title:'Надпись в тайге',text:n.text});
         else if(n.kind==='crate')this.grabCrate(n.id);
-        else if(['rune','lever','latch','bossPost'].includes(n.kind))this.activateSwitch(n);
+        else if(['rune','lever','latch','bossPost','beacon'].includes(n.kind))this.activateSwitch(n);
+        else if(n.id==='nara'&&!this.trail.nara)this.beginDialogue(n,()=>{
+          this.trail.nara=true;this.updateWorld(0);this.toast(this.trail.edge?'Путь к кедрам открыт':'Дойди до костра у обрыва',2,true);this.saveProgress();
+        });
         else if(n.rescued)this.beginDialogue({name:n.name,lines:['Спасибо, Эрдэм. Я дождусь каравана у следующего костра.']});
         else this.beginDialogue(n,()=>{if(n.rescue){n.rescued=true;this.rescued++;this.sound.play('rescue');this.burst(n.x,n.y-24,20,'#9ed4bc',105);this.updateWorld(0);this.toast(`Путник спасён · ${this.rescued}/3`,1.6,true);this.saveProgress();}});
       }
@@ -551,7 +629,7 @@ export class Game {
     this.camera.x+=(tx-this.camera.x)*Math.min(1,dt*6.5);this.camera.y+=(ty-this.camera.y)*Math.min(1,dt*5);
   }
   win(){
-    this.setMode('won');this.saveProgress();this.sound.play('win');
+    this.trail.finished=true;this.setMode('won');this.saveProgress();this.sound.play('win');
     const min=Math.floor(this.playTime/60),sec=Math.floor(this.playTime%60);
     if($('winStats'))$('winStats').innerHTML=`<div><strong>${this.rescued}/3</strong><span>путников спасено</span></div><div><strong>${this.embers}</strong><span>искр собрано</span></div><div><strong>${min}:${String(sec).padStart(2,'0')}</strong><span>время в пути</span></div><div><strong>${this.failures}</strong><span>повторов и срывов</span></div>`;
     this.burst(this.player.x,this.player.y,55,'#f4cc80',180);
